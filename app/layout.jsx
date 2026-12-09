@@ -1,19 +1,6 @@
 import './globals.css';
-import { Noto_Sans_Bengali, Plus_Jakarta_Sans } from 'next/font/google';
 import { LanguageProvider } from '@/lib/LanguageContext';
 import { SiteConfigProvider } from '@/lib/SiteConfigContext';
-
-const notoSansBengali = Noto_Sans_Bengali({
-  subsets: ['bengali'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-bangla',
-});
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-latin',
-});
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://shebatravels.net';
 
@@ -62,7 +49,25 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="bn" className={`${notoSansBengali.variable} ${plusJakartaSans.variable}`}>
+    <html
+      lang="bn"
+      style={{
+        '--font-bangla': "'Noto Sans Bengali', sans-serif",
+        '--font-latin': "'Plus Jakarta Sans', sans-serif",
+      }}
+    >
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body>
         <LanguageProvider>
           <SiteConfigProvider>{children}</SiteConfigProvider>
