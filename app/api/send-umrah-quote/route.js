@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import db from '@/lib/mysql';
+import pool from '@/lib/mysql';
 import {
   generateReferenceCode,
   sendInquiryEmails,
@@ -11,8 +11,7 @@ export async function POST(request) {
     const {
       contact = {},
       umrahData = {},
-      selections = {},
-      lang = 'en',
+      lang = 'bn',
     } = body;
 
     const customerName = String(contact.name || body.name || '').trim();
@@ -27,12 +26,15 @@ export async function POST(request) {
       );
     }
 
+    if (!pool || typeof pool.query !== 'function') {
+      throw new Error('MySQL pool is not initialized in @/lib/mysql');
+    }
+
     const referenceCode = generateReferenceCode('UMR');
 
-    const packageName =
-      umrahData.packageName ||
-      body.packageName ||
-      'Custom Umrah Package';
+    const packageName = String(
+      umrahData.packageName || body.packageName || 'Custom Umrah Package'
+    );
     const durationDays = Number(
       umrahData.durationDays ?? umrahData.duration ?? body.duration ?? 7
     );
@@ -40,27 +42,17 @@ export async function POST(request) {
       1,
       Number(umrahData.travelers ?? body.travelers ?? 1)
     );
-    const makkahHotel =
-      umrahData.makkahHotel ||
-      selections.makkahHotel ||
-      body.makkahHotel ||
-      'Custom Selection';
-    const madinahHotel =
-      umrahData.madinahHotel ||
-      selections.madinahHotel ||
-      body.madinahHotel ||
-      'Custom Selection';
-    const transportType =
-      umrahData.transportType ||
-      selections.transport ||
-      body.transportType ||
-      'Custom Selection';
+    const makkahHotel = String(
+      umrahData.makkahHotel || body.makkahHotel || 'Custom Selection'
+    );
+    const madinahHotel = String(
+      umrahData.madinahHotel || body.madinahHotel || 'Custom Selection'
+    );
+    const transportType = String(
+      umrahData.transportType || body.transportType || 'Custom Selection'
+    );
     const visaIncluded =
-      umrahData.visaIncluded !== undefined
-        ? Boolean(umrahData.visaIncluded)
-        : selections.visa !== undefined
-        ? Boolean(selections.visa)
-        : true;
+      umrahData.visaIncluded !== undefined ? Boolean(umrahData.visaIncluded) : true;
 
     const totalPackageCost = Number(
       umrahData.totalPackageCost ??
@@ -73,7 +65,7 @@ export async function POST(request) {
         (travelers > 0 ? Math.round(totalPackageCost / travelers) : totalPackageCost)
     );
 
-    await db.query(
+    await pool.query(
       `INSERT INTO umrah_inquiries (
         reference_code, customer_name, customer_phone, customer_email, notes,
         package_name, duration_days, travelers, makkah_hotel, madinah_hotel,
@@ -127,13 +119,28 @@ export async function POST(request) {
         ],
       });
 
-      await db.query(
+      await pool.query(
         'UPDATE umrah_inquiries SET email_sent = ? WHERE reference_code = ?',
         [emailSent ? 1 : 0, referenceCode]
       );
     } catch (smtpErr) {
-      console.error('SMTP error in /api/send-umrah-quote:', smtpErr);
+      console.error('SMTP send error in /api/send-umrah-quote:', smtpErr);
       mailError = smtpErr?.message || 'Email delivery failed';
+    }
+
+    if (!emailSent && customerEmail) {
+      return NextResponse.json(
+        {
+          success: false,
+          saved: true,
+          referenceCode,
+          emailSent: false,
+          error: mailError
+            ? `Saved (${referenceCode}), but email failed: ${mailError}`
+            : `Saved (${referenceCode}), but email failed to send.`,
+        },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({
@@ -141,7 +148,6 @@ export async function POST(request) {
       saved: true,
       referenceCode,
       emailSent,
-      mailWarning: mailError || undefined,
     });
   } catch (error) {
     console.error('POST /api/send-umrah-quote error:', error);
